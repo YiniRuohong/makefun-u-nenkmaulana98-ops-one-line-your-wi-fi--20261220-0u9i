@@ -5,31 +5,28 @@ import { sentence } from "./sentence.ts";
 export const MIN_LEN = 1;
 export const MAX_LEN = 199;
 
-export type Check = {
-  ok: boolean;
-  text: string;
-  length: number;
-  error: string | null;
-};
-
-/** Trim, flatten to a single line, and hold the text to the brief's 1-199 window. */
-export function validateEntry(raw: string): Check {
+/** Normalize to a single line and enforce the brief's 1-199 character window. */
+export function validateEntry(raw: string): string {
   const text = raw.replace(/\r?\n/g, " ").trim();
-  const length = text.length;
-  const error =
-    length < MIN_LEN ? "too short" : length > MAX_LEN ? "too long" : null;
-  return { ok: error === null, text, length, error };
+  if (text.length < MIN_LEN) throw new Error("entry rejected: too short");
+  if (text.length > MAX_LEN) throw new Error("entry rejected: too long");
+  return text;
 }
 
 const outputPath = process.env.MAKEFUN_OUTPUT ?? "/output/entry.txt";
 
-const check = validateEntry(sentence);
-
-if (!check.ok) {
-  throw new Error(`entry rejected: ${check.error}`);
+assert: {
+  if (sentence !== sentence.trimEnd() || /\s$/.test(sentence)) {
+    throw new Error("entry rejected: trailing whitespace");
+  }
+  if (sentence.length < MIN_LEN || sentence.length > MAX_LEN) {
+    throw new Error(`entry rejected: ${sentence.length} chars`);
+  }
 }
 
-await mkdir(dirname(outputPath), { recursive: true });
-await writeFile(outputPath, `${check.text}\n`, "utf8");
+const text = validateEntry(sentence);
 
-console.log(`wrote ${check.length} chars to ${outputPath}`);
+await mkdir(dirname(outputPath), { recursive: true });
+await writeFile(outputPath, `${text}\n`, "utf8");
+
+console.log(`wrote ${text.length} chars to ${outputPath}`);
