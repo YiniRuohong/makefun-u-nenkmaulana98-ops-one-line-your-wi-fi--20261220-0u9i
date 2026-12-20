@@ -1,32 +1,38 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { argv } from "node:process";
+import { pathToFileURL } from "node:url";
 import { sentence } from "./sentence.ts";
 
 export const MIN_LEN = 1;
 export const MAX_LEN = 199;
 
-/** Normalize to a single line and enforce the brief's 1-199 character window. */
+/** Reject anything that is not one clean line of 1-199 characters. */
 export function validateEntry(raw: string): string {
-  const text = raw.replace(/\r?\n/g, " ").trim();
-  if (text.length < MIN_LEN) throw new Error("entry rejected: too short");
-  if (text.length > MAX_LEN) throw new Error("entry rejected: too long");
+  if (raw.length === 0) throw new Error("entry rejected: empty");
+  if (raw !== raw.trim()) throw new Error("entry rejected: surrounding whitespace");
+  if (/[\r\n]/.test(raw)) throw new Error("entry rejected: not a single line");
+  if (raw.length < MIN_LEN) throw new Error("entry rejected: too short");
+  if (raw.length > MAX_LEN) throw new Error("entry rejected: too long");
+  return raw;
+}
+
+export async function writeEntry(outputPath: string, raw: string): Promise<string> {
+  const text = validateEntry(raw);
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, `${text}\n`, "utf8");
   return text;
 }
 
-const outputPath = process.env.MAKEFUN_OUTPUT ?? "/output/entry.txt";
-
-assert: {
-  if (sentence !== sentence.trimEnd() || /\s$/.test(sentence)) {
-    throw new Error("entry rejected: trailing whitespace");
-  }
-  if (sentence.length < MIN_LEN || sentence.length > MAX_LEN) {
-    throw new Error(`entry rejected: ${sentence.length} chars`);
-  }
+export async function run(): Promise<void> {
+  const outputPath = process.env.MAKEFUN_OUTPUT ?? "/output/entry.txt";
+  const text = await writeEntry(outputPath, sentence);
+  console.log(`length: ${text.length} -> ${outputPath}`);
+  console.log(`text: ${text}`);
 }
 
-const text = validateEntry(sentence);
+const isEntryPoint = argv[1] !== undefined && import.meta.url === pathToFileURL(argv[1]).href;
 
-await mkdir(dirname(outputPath), { recursive: true });
-await writeFile(outputPath, `${text}\n`, "utf8");
-
-console.log(`wrote ${text.length} chars to ${outputPath}`);
+if (isEntryPoint) {
+  await run();
+}
